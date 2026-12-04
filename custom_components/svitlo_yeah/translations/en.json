@@ -162,5 +162,23 @@
     "odesa_region": "Odesa Oblast",
     "poltava": "Poltava",
     "rivne": "Rivne"
+  },
+  "options": {
+    "abort": {
+      "no_options": "Not supported for this provider"
+    },
+    "step": {
+      "init": {
+        "title": "DTEK — Update cookies",
+        "description": "Paste a fresh Cookie string. Open {url} in the browser and copy the Cookie header from DevTools (Network → any request).",
+        "data": {
+          "cookies": "Cookie string"
+        }
+      }
+    },
+    "error": {
+      "dtek_krem_cookie_error": "Failed to fetch data. Check the cookies and try again",
+      "dtek_oem_cookie_error": "Failed to fetch data. Check the cookies and try again"
+    }
   }
 }

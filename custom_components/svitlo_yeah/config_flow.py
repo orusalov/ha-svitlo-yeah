@@ -8,7 +8,9 @@ from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
+    OptionsFlow,
 )
+from homeassistant.core import callback
 from homeassistant.helpers.selector import (
     SelectOptionDict,
     SelectSelector,
@@ -69,8 +71,60 @@ def get_config_value(
     return default
 
 
+class IntegrationOptionsFlow(OptionsFlow):
+    """Allow updating cookies for cookie-based DTEK providers."""
+
+    async def async_step_init(
+        self, user_input: dict | None = None
+    ) -> ConfigFlowResult:
+        """Update the cookie string of an existing DTEK KREM/OEM entry."""
+        entry = self.config_entry
+        provider_type = get_config_value(entry, CONF_PROVIDER_TYPE)
+        if provider_type == PROVIDER_TYPE_DTEK_KREM:
+            api_class, error = DtekKremAPI, "dtek_krem_cookie_error"
+        elif provider_type == PROVIDER_TYPE_DTEK_OEM:
+            api_class, error = DtekOemAPI, "dtek_oem_cookie_error"
+        else:
+            # noinspection PyTypeChecker
+            return self.async_abort(reason="no_options")
+
+        errors = {}
+        if user_input is not None:
+            cookie_str = user_input[CONF_COOKIES].strip()
+            temp_api = api_class(cookies=parse_cookie_string(cookie_str), group=None)
+            await temp_api.fetch_data()
+            if temp_api.get_dtek_region_groups():
+                # noinspection PyTypeChecker
+                return self.async_create_entry(
+                    data={**entry.options, CONF_COOKIES: cookie_str}
+                )
+            errors["base"] = error
+
+        data_schema = vol.Schema(
+            {vol.Required(CONF_COOKIES, default=""): str},
+        )
+        url = (
+            "https://www.dtek-krem.com.ua/ua/shutdowns"
+            if provider_type == PROVIDER_TYPE_DTEK_KREM
+            else DTEK_OEM_SHUTDOWNS_URL
+        )
+        # noinspection PyTypeChecker
+        return self.async_show_form(
+            step_id="init",
+            data_schema=data_schema,
+            errors=errors,
+            description_placeholders={"url": url},
+        )
+
+
 class IntegrationConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Svitlo Yeah."""
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> IntegrationOptionsFlow:
+        """Return the options flow."""
+        return IntegrationOptionsFlow()
 
     def __init__(self) -> None:
         """Initialize config flow."""
