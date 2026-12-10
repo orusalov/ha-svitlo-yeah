@@ -22,6 +22,7 @@ from homeassistant.helpers.selector import (
     SelectSelectorMode,
 )
 
+from .api.dtek.ajax_api import CookieRefreshNeeded
 from .api.dtek.json import DtekAPIJson
 from .api.dtek.krem import DtekKremAPI
 from .api.dtek.oem import DtekOemAPI
@@ -314,7 +315,10 @@ class IntegrationConfigFlow(ConfigFlow, domain=DOMAIN):
                 group=None,
                 user_agent=payload.get("user_agent"),
             )
-            await temp_api.fetch_data()
+            try:
+                await temp_api.fetch_data()
+            except CookieRefreshNeeded:
+                LOGGER.warning("DTEK KREM: Incapsula block during setup — cookies may be stale")
             groups = temp_api.get_dtek_region_groups()
             if not groups:
                 # noinspection PyTypeChecker
@@ -332,7 +336,10 @@ class IntegrationConfigFlow(ConfigFlow, domain=DOMAIN):
                 group=None,
                 user_agent=payload.get("user_agent"),
             )
-            await temp_api.fetch_data()
+            try:
+                await temp_api.fetch_data()
+            except CookieRefreshNeeded:
+                LOGGER.warning("DTEK OEM: Incapsula block during setup — cookies may be stale")
             groups = temp_api.get_dtek_region_groups()
             if not groups:
                 # noinspection PyTypeChecker
