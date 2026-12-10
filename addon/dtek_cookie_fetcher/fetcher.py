@@ -30,6 +30,23 @@ PROFILE_DIR = Path("/data/browser-profile")
 PORT = 8099
 DISPLAY = os.environ.get("DISPLAY", ":99")
 
+# System Chromium paths — tried in order, first found wins.
+# Debian/Ubuntu: chromium;  some distros: chromium-browser
+_CHROMIUM_CANDIDATES = [
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+    "/usr/bin/google-chrome",
+]
+
+
+def _find_chromium() -> str:
+    """Return the path to the first available system Chromium binary."""
+    for path in _CHROMIUM_CANDIDATES:
+        if Path(path).exists():
+            return path
+    msg = f"No Chromium binary found; tried: {_CHROMIUM_CANDIDATES}"
+    raise FileNotFoundError(msg)
+
 _CHROMIUM_ARGS: list[str] = [
     "--no-sandbox",
     "--disable-setuid-sandbox",
@@ -132,6 +149,7 @@ async def run_fetch() -> dict[str, Any] | None:
             context = await pw.chromium.launch_persistent_context(
                 user_data_dir=str(PROFILE_DIR),
                 headless=False,
+                executable_path=_find_chromium(),
                 args=_CHROMIUM_ARGS,
             )
             try:
