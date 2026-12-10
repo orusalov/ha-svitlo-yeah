@@ -34,7 +34,8 @@ PROVIDER_DTEK_SHORT: Final = "ДТЕК"
 DTEK_KREM_ORIGIN: Final = "https://www.dtek-krem.com.ua"
 DTEK_KREM_SHUTDOWNS_URL: Final = "https://www.dtek-krem.com.ua/ua/shutdowns"
 DTEK_KREM_AJAX_URL: Final = "https://www.dtek-krem.com.ua/ua/ajax"
-CONF_COOKIES: Final = "cookies"
+CONF_COOKIE_FILE: Final = "cookie_file"
+CONF_REFRESH_URL: Final = "refresh_url"
 
 # DTEK OEM API
 DTEK_OEM_ORIGIN: Final = "https://www.dtek-oem.com.ua"

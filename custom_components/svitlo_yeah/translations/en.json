@@ -5,8 +5,8 @@
       "no_accounts_found": "No accounts found",
       "yasno_connection_error": "Failed to fetch Yasno groups.\nPlease check your connection to Yasno API.\n{url}",
       "dtek_json_empty_data": "Failed to fetch groups.\nPlease check your connection to the data source.\n`fact.data` field should exist and not be empty.\nThis can happen if there are no scheduled outages for today.\nPlease try to add the integration configuration later when the source contains the schedule data.\n{urls}",
-      "dtek_krem_empty_data": "Failed to fetch groups from DTEK KREM.\nPlease check your cookies and try again.",
-      "dtek_oem_empty_data": "Failed to fetch groups from DTEK OEM.\nPlease check your cookies and try again."
+      "dtek_krem_empty_data": "Failed to fetch groups from DTEK KREM.\nMake sure the DTEK Cookie Fetcher add-on has run and the cookie file is valid.",
+      "dtek_oem_empty_data": "Failed to fetch groups from DTEK OEM.\nMake sure the DTEK Cookie Fetcher add-on has run and the cookie file is valid."
     },
     "step": {
       "user": {
@@ -25,24 +25,28 @@
           "group": "Find your group at: {yasno_url} / {dtek_url}"
         }
       },
-      "dtek_krem_cookies": {
-        "title": "DTEK KREM — Authentication",
-        "description": "Enter the Cookie string from your browser to access the DTEK KREM API",
+      "dtek_krem_config": {
+        "title": "DTEK KREM — Cookie file",
+        "description": "Configure the path to the cookie file written by the DTEK Cookie Fetcher add-on. Make sure the add-on has run at least once before proceeding.",
         "data": {
-          "cookies": "Cookie string"
+          "cookie_file": "Cookie file path",
+          "refresh_url": "Add-on refresh URL (optional)"
         },
         "data_description": {
-          "cookies": "Open {dtek_krem_url} in your browser, copy the Cookie string from DevTools (Network tab → any request → Cookie header) and paste it here"
+          "cookie_file": "Full path to the JSON file written by the add-on, e.g. /share/svitlo_yeah/dtek_krem_cookies.json",
+          "refresh_url": "POST URL of the add-on HTTP API, e.g. http://dtek_cookie_fetcher:8099/refresh. Leave empty to only read the file without triggering an automatic browser refresh."
         }
       },
-      "dtek_oem_cookies": {
-        "title": "DTEK OEM — Authentication",
-        "description": "Enter the Cookie string from your browser to access the DTEK OEM API",
+      "dtek_oem_config": {
+        "title": "DTEK OEM — Cookie file",
+        "description": "Configure the path to the cookie file written by the DTEK Cookie Fetcher add-on. Make sure the add-on has run at least once before proceeding.",
         "data": {
-          "cookies": "Cookie string"
+          "cookie_file": "Cookie file path",
+          "refresh_url": "Add-on refresh URL (optional)"
         },
         "data_description": {
-          "cookies": "Open {dtek_oem_url} in your browser, copy the Cookie string from DevTools (Network tab → any request → Cookie header) and paste it here"
+          "cookie_file": "Full path to the JSON file written by the add-on, e.g. /share/svitlo_yeah/dtek_oem_cookies.json",
+          "refresh_url": "POST URL of the add-on HTTP API, e.g. http://dtek_cookie_fetcher:8099/refresh. Leave empty to only read the file without triggering an automatic browser refresh."
         }
       },
       "esvitlo_auth": {
@@ -66,8 +70,8 @@
     },
     "error": {
       "invalid_auth": "Invalid username or password",
-      "dtek_krem_cookie_error": "Failed to fetch data from DTEK KREM. Please check your cookies and try again",
-      "dtek_oem_cookie_error": "Failed to fetch data from DTEK OEM. Please check your cookies and try again"
+      "cookie_file_not_found": "Cookie file not found. Make sure the DTEK Cookie Fetcher add-on has run and the path is correct.",
+      "cookie_file_invalid": "Cookie file is not valid JSON or is missing the 'cookies' key."
     }
   },
   "device": {
@@ -169,16 +173,21 @@
     },
     "step": {
       "init": {
-        "title": "DTEK — Update cookies",
-        "description": "Paste a fresh Cookie string. Open {url} in the browser and copy the Cookie header from DevTools (Network → any request).",
+        "title": "DTEK — Cookie file",
+        "description": "Update the cookie file path and the add-on refresh URL.",
         "data": {
-          "cookies": "Cookie string"
+          "cookie_file": "Cookie file path",
+          "refresh_url": "Add-on refresh URL (optional)"
+        },
+        "data_description": {
+          "cookie_file": "Full path to the JSON file written by the DTEK Cookie Fetcher add-on.",
+          "refresh_url": "POST URL of the add-on HTTP API, e.g. http://dtek_cookie_fetcher:8099/refresh. Leave empty to disable automatic browser refresh."
         }
       }
     },
     "error": {
-      "dtek_krem_cookie_error": "Failed to fetch data. Check the cookies and try again",
-      "dtek_oem_cookie_error": "Failed to fetch data. Check the cookies and try again"
+      "cookie_file_not_found": "Cookie file not found — check the path and make sure the add-on has run.",
+      "cookie_file_invalid": "Cookie file is not valid JSON or is missing the 'cookies' key."
     }
   }
 }

@@ -1,0 +1,51 @@
+name: "DTEK Cookie Fetcher"
+version: "1.0.0"
+slug: "dtek_cookie_fetcher"
+description: >-
+  Bypasses Incapsula JS-challenge via headed Chromium + Xvfb and writes
+  browser cookies to /share for the svitlo_yeah integration.
+  Works with DTEK KREM, DTEK OEM, and any other Yii2/Incapsula-protected site.
+url: "https://github.com/orusalov/ha-svitlo-yeah"
+arch:
+  - aarch64
+  - amd64
+startup: application
+boot: auto
+init: false
+homeassistant_api: false
+hassio_api: false
+ingress: false
+
+ports:
+  8099/tcp: null
+ports_description:
+  8099/tcp: "Internal HTTP API: POST /refresh, GET /health"
+
+# /data  — persistent browser profile + options.json (written by supervisor)
+# /share — shared volume; cookies JSON is written here
+map:
+  - share:rw
+  - data:rw
+
+# ── Default options (user may override in the add-on UI) ─────────────────────
+options:
+  # URL of the Incapsula-protected page to open
+  url: "https://www.dtek-krem.com.ua/ua/shutdowns"
+  # Name of the Yii2 CSRF cookie to wait for (empty = just wait for networkidle)
+  csrf_cookie: "_csrf-dtek-krem"
+  # Where to write the resulting cookies JSON (must be under /share)
+  output_file: "/share/svitlo_yeah/dtek_krem_cookies.json"
+  # How often to refresh automatically (hours); set to 0 to disable scheduling
+  interval_hours: 12
+  # Seconds to wait for the Incapsula challenge to resolve
+  timeout_sec: 90
+  # Enable playwright-stealth to mask automation fingerprint (recommended)
+  stealth: true
+
+schema:
+  url: "url"
+  csrf_cookie: str
+  output_file: str
+  interval_hours: "int(0,168)"
+  timeout_sec: "int(30,300)"
+  stealth: bool
