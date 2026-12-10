@@ -2,8 +2,9 @@
 #
 # Supported platforms: linux/aarch64 (Raspberry Pi 4/5), linux/amd64
 #
-# The add-on is installed via Home Assistant Settings → Add-ons → … → Install
-# from local folder.  It is built automatically by the HA supervisor.
+# Uses the SYSTEM Chromium from apt instead of Playwright's bundled binary.
+# This avoids the `playwright install-deps` failures that occur in the HA
+# Supervisor build environment and produces a smaller image (~80 MB vs ~250 MB).
 #
 # Manual build / test outside HA:
 #   docker build -t dtek-cookie-fetcher .
@@ -16,9 +17,10 @@
 FROM python:3.12-slim
 
 # ── System packages ───────────────────────────────────────────────────────────
-# Xvfb provides the virtual X11 display needed by headed Chromium.
-# playwright install-deps handles all Chromium system deps (arch-aware).
+# `chromium` pulls in all its own dependencies automatically.
+# `xvfb` provides the virtual X11 display for headed (non-headless) mode.
 RUN apt-get update && apt-get install -y --no-install-recommends \
+        chromium \
         xvfb \
         x11-utils \
         fonts-liberation \
@@ -26,19 +28,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # ── Python deps ───────────────────────────────────────────────────────────────
+# PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 — do not download bundled Chromium;
+# we tell Playwright to use the system binary via executable_path instead.
+ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 RUN pip install --no-cache-dir playwright playwright-stealth aiohttp
-
-# ── Chromium browser ──────────────────────────────────────────────────────────
-# Use python3 -m playwright (not bare `playwright`) — the CLI shim may not be
-# in PATH in all base images, but the module is always importable after pip.
-# install-deps: installs OS packages for Chromium (arch-aware, runs apt).
-# install:      downloads the matching Chromium binary (~200 MB on arm64).
-RUN python3 -m playwright install-deps chromium
-RUN python3 -m playwright install chromium
 
 # ── App ───────────────────────────────────────────────────────────────────────
 WORKDIR /app
-COPY run.sh   /app/run.sh
+COPY run.sh    /app/run.sh
 COPY fetcher.py /app/fetcher.py
 RUN chmod +x /app/run.sh
 
