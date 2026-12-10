@@ -29,10 +29,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN pip install --no-cache-dir playwright playwright-stealth aiohttp
 
 # ── Chromium browser ──────────────────────────────────────────────────────────
-# install-deps: installs OS packages needed by Chromium (arch-aware, runs apt).
+# Use python3 -m playwright (not bare `playwright`) — the CLI shim may not be
+# in PATH in all base images, but the module is always importable after pip.
+# install-deps: installs OS packages for Chromium (arch-aware, runs apt).
 # install:      downloads the matching Chromium binary (~200 MB on arm64).
-RUN playwright install-deps chromium
-RUN playwright install chromium
+RUN python3 -m playwright install-deps chromium
+RUN python3 -m playwright install chromium
 
 # ── App ───────────────────────────────────────────────────────────────────────
 WORKDIR /app

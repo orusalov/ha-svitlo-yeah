@@ -56,8 +56,8 @@ RUN pip install --no-cache-dir playwright playwright-stealth
 # ── Chromium browser ──────────────────────────────────────────────────────────
 # install-deps handles OS/arch differences (Debian Bookworm, arm64, amd64…).
 # install downloads the matching Chromium binary for the current platform.
-RUN playwright install-deps chromium
-RUN playwright install chromium
+RUN python3 -m playwright install-deps chromium
+RUN python3 -m playwright install chromium
 
 # ── App ───────────────────────────────────────────────────────────────────────
 WORKDIR /app
