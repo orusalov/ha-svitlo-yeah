@@ -1,6 +1,10 @@
 """Config flow for Svitlo Yeah integration."""
 
+from __future__ import annotations
+
+import json
 import logging
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
@@ -20,17 +24,17 @@ from homeassistant.helpers.selector import (
 
 from .api.dtek.json import DtekAPIJson
 from .api.dtek.krem import DtekKremAPI
-from .api.dtek.ajax_api import parse_cookie_string
 from .api.dtek.oem import DtekOemAPI
 from .api.e_svitlo import ESvitloClient
 from .api.yasno import YASNO_REGIONS_ENDPOINT, YasnoApi
 from .const import (
     CONF_ACCOUNT_ID,
     CONF_ADDRESS_STR,
-    CONF_COOKIES,
+    CONF_COOKIE_FILE,
     CONF_GROUP,
     CONF_PROVIDER,
     CONF_PROVIDER_TYPE,
+    CONF_REFRESH_URL,
     CONF_REGION,
     DOMAIN,
     DTEK_OEM_SHUTDOWNS_URL,
@@ -59,6 +63,10 @@ if TYPE_CHECKING:
 
 LOGGER = logging.getLogger(__name__)
 
+_DTEK_KREM_DEFAULT_FILE = "/share/svitlo_yeah/dtek_krem_cookies.json"
+_DTEK_OEM_DEFAULT_FILE = "/share/svitlo_yeah/dtek_oem_cookies.json"
+_DEFAULT_REFRESH_URL = "http://dtek_cookie_fetcher:8099/refresh"
+
 
 def get_config_value(
     entry: ConfigEntry | None,
@@ -71,49 +79,82 @@ def get_config_value(
     return default
 
 
+def _read_cookie_file(path: str) -> dict[str, Any]:
+    """Read and parse a cookie JSON file.
+
+    Returns:
+        Parsed payload dict.
+
+    Raises:
+        FileNotFoundError: When the file does not exist.
+        ValueError: When the file is not valid JSON or missing the ``cookies`` key.
+    """
+    try:
+        payload: dict[str, Any] = json.loads(
+            Path(path).read_text(encoding="utf-8")
+        )
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Invalid JSON in {path}") from exc
+    if "cookies" not in payload:
+        raise ValueError(f"Missing 'cookies' key in {path}")
+    return payload
+
+
 class IntegrationOptionsFlow(OptionsFlow):
-    """Allow updating cookies for cookie-based DTEK providers."""
+    """Update cookie file path and add-on refresh URL for DTEK providers."""
 
     async def async_step_init(
         self, user_input: dict | None = None
     ) -> ConfigFlowResult:
-        """Update the cookie string of an existing DTEK KREM/OEM entry."""
+        """Show file-path + refresh-URL form and save on submit."""
         entry = self.config_entry
         provider_type = get_config_value(entry, CONF_PROVIDER_TYPE)
-        if provider_type == PROVIDER_TYPE_DTEK_KREM:
-            api_class, error = DtekKremAPI, "dtek_krem_cookie_error"
-        elif provider_type == PROVIDER_TYPE_DTEK_OEM:
-            api_class, error = DtekOemAPI, "dtek_oem_cookie_error"
-        else:
+        if provider_type not in (PROVIDER_TYPE_DTEK_KREM, PROVIDER_TYPE_DTEK_OEM):
             # noinspection PyTypeChecker
             return self.async_abort(reason="no_options")
 
-        errors = {}
+        errors: dict[str, str] = {}
         if user_input is not None:
-            cookie_str = user_input[CONF_COOKIES].strip()
-            temp_api = api_class(cookies=parse_cookie_string(cookie_str), group=None)
-            await temp_api.fetch_data()
-            if temp_api.get_dtek_region_groups():
+            cookie_file = user_input[CONF_COOKIE_FILE].strip()
+            refresh_url = user_input.get(CONF_REFRESH_URL, "").strip()
+            try:
+                _read_cookie_file(cookie_file)
+            except FileNotFoundError:
+                errors["base"] = "cookie_file_not_found"
+            except ValueError:
+                errors["base"] = "cookie_file_invalid"
+            else:
                 # noinspection PyTypeChecker
                 return self.async_create_entry(
-                    data={**entry.options, CONF_COOKIES: cookie_str}
+                    data={
+                        **entry.options,
+                        CONF_COOKIE_FILE: cookie_file,
+                        CONF_REFRESH_URL: refresh_url,
+                    }
                 )
-            errors["base"] = error
 
-        data_schema = vol.Schema(
-            {vol.Required(CONF_COOKIES, default=""): str},
-        )
-        url = (
-            "https://www.dtek-krem.com.ua/ua/shutdowns"
+        default_file = (
+            _DTEK_KREM_DEFAULT_FILE
             if provider_type == PROVIDER_TYPE_DTEK_KREM
-            else DTEK_OEM_SHUTDOWNS_URL
+            else _DTEK_OEM_DEFAULT_FILE
+        )
+        data_schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_COOKIE_FILE,
+                    default=get_config_value(entry, CONF_COOKIE_FILE, default_file),
+                ): str,
+                vol.Optional(
+                    CONF_REFRESH_URL,
+                    default=get_config_value(entry, CONF_REFRESH_URL, ""),
+                ): str,
+            }
         )
         # noinspection PyTypeChecker
         return self.async_show_form(
             step_id="init",
             data_schema=data_schema,
             errors=errors,
-            description_placeholders={"url": url},
         )
 
 
@@ -147,15 +188,14 @@ class IntegrationConfigFlow(ConfigFlow, domain=DOMAIN):
             if selected_provider.provider_type == PROVIDER_TYPE_YASNO:
                 self.data[CONF_REGION] = selected_provider.region_id
             elif selected_provider.provider_type == PROVIDER_TYPE_E_SVITLO:
-                # For E-Svitlo, go to auth step first
                 # noinspection PyTypeChecker
                 return await self.async_step_esvitlo_auth()
             elif selected_provider.provider_type == PROVIDER_TYPE_DTEK_KREM:
                 # noinspection PyTypeChecker
-                return await self.async_step_dtek_krem_cookies()
+                return await self.async_step_dtek_krem_config()
             elif selected_provider.provider_type == PROVIDER_TYPE_DTEK_OEM:
                 # noinspection PyTypeChecker
-                return await self.async_step_dtek_oem_cookies()
+                return await self.async_step_dtek_oem_config()
 
             # noinspection PyTypeChecker
             return await self.async_step_group()
@@ -172,9 +212,7 @@ class IntegrationConfigFlow(ConfigFlow, domain=DOMAIN):
             LOGGER.debug(
                 "Failed to fetch Yasno regions. Check internet or report issue"
             )
-            # Continue with DTEK only
 
-        # Create DTEKJsonProvider instances for each available provider key
         dtek_providers = [DTEKJsonProvider(region_name=_) for _ in DTEK_PROVIDER_URLS]
 
         dtek_krem_provider = DtekKremProvider()
@@ -217,7 +255,7 @@ class IntegrationConfigFlow(ConfigFlow, domain=DOMAIN):
         """Handle the initial step: select group."""
         if user_input is not None:
             LOGGER.debug("async_step_group: User input: %s", user_input)
-            self.data.update(user_input)  # add group to the config
+            self.data.update(user_input)
 
             LOGGER.info("async_step_group: Done. Creating entry from %s", self.data)
             # noinspection PyTypeChecker
@@ -265,9 +303,17 @@ class IntegrationConfigFlow(ConfigFlow, domain=DOMAIN):
                     )
 
         elif provider_type == PROVIDER_TYPE_DTEK_KREM:
-            cookie_str = self.data.get(CONF_COOKIES, "")
-            cookies = parse_cookie_string(cookie_str)
-            temp_api = DtekKremAPI(cookies=cookies, group=None)
+            cookie_file = self.data.get(CONF_COOKIE_FILE, "")
+            try:
+                payload = _read_cookie_file(cookie_file)
+            except (FileNotFoundError, ValueError):
+                # noinspection PyTypeChecker
+                return self.async_abort(reason="dtek_krem_empty_data")
+            temp_api = DtekKremAPI(
+                cookies=payload["cookies"],
+                group=None,
+                user_agent=payload.get("user_agent"),
+            )
             await temp_api.fetch_data()
             groups = temp_api.get_dtek_region_groups()
             if not groups:
@@ -275,9 +321,17 @@ class IntegrationConfigFlow(ConfigFlow, domain=DOMAIN):
                 return self.async_abort(reason="dtek_krem_empty_data")
 
         elif provider_type == PROVIDER_TYPE_DTEK_OEM:
-            cookie_str = self.data.get(CONF_COOKIES, "")
-            cookies = parse_cookie_string(cookie_str)
-            temp_api = DtekOemAPI(cookies=cookies, group=None)
+            cookie_file = self.data.get(CONF_COOKIE_FILE, "")
+            try:
+                payload = _read_cookie_file(cookie_file)
+            except (FileNotFoundError, ValueError):
+                # noinspection PyTypeChecker
+                return self.async_abort(reason="dtek_oem_empty_data")
+            temp_api = DtekOemAPI(
+                cookies=payload["cookies"],
+                group=None,
+                user_agent=payload.get("user_agent"),
+            )
             await temp_api.fetch_data()
             groups = temp_api.get_dtek_region_groups()
             if not groups:
@@ -298,7 +352,6 @@ class IntegrationConfigFlow(ConfigFlow, domain=DOMAIN):
             },
         )
 
-        # Add description placeholders with URLs
         if not description_placeholders:
             description_placeholders = {
                 "yasno_url": "https://static.yasno.ua/kyiv/outages",
@@ -313,78 +366,65 @@ class IntegrationConfigFlow(ConfigFlow, domain=DOMAIN):
             description_placeholders=description_placeholders,
         )
 
-    async def async_step_dtek_krem_cookies(
+    async def async_step_dtek_krem_config(
         self, user_input: dict | None = None
     ) -> ConfigFlowResult:
-        """Handle cookie input step for DTEK KREM."""
-        errors = {}
+        """Configure the cookie file path for DTEK KREM."""
+        return await self._async_step_dtek_ajax_config(
+            user_input=user_input,
+            step_id="dtek_krem_config",
+            default_file=_DTEK_KREM_DEFAULT_FILE,
+            empty_data_reason="dtek_krem_empty_data",
+        )
+
+    async def async_step_dtek_oem_config(
+        self, user_input: dict | None = None
+    ) -> ConfigFlowResult:
+        """Configure the cookie file path for DTEK OEM."""
+        return await self._async_step_dtek_ajax_config(
+            user_input=user_input,
+            step_id="dtek_oem_config",
+            default_file=_DTEK_OEM_DEFAULT_FILE,
+            empty_data_reason="dtek_oem_empty_data",
+        )
+
+    async def _async_step_dtek_ajax_config(
+        self,
+        *,
+        user_input: dict | None,
+        step_id: str,
+        default_file: str,
+        empty_data_reason: str,
+    ) -> ConfigFlowResult:
+        """Shared handler: validate cookie file, store path, proceed to group."""
+        errors: dict[str, str] = {}
 
         if user_input is not None:
-            cookie_str = user_input[CONF_COOKIES].strip()
-            cookies = parse_cookie_string(cookie_str)
-
-            temp_api = DtekKremAPI(cookies=cookies, group=None)
-            await temp_api.fetch_data()
-
-            if temp_api.get_dtek_region_groups():
-                self.data[CONF_COOKIES] = cookie_str
+            cookie_file = user_input[CONF_COOKIE_FILE].strip()
+            refresh_url = user_input.get(CONF_REFRESH_URL, "").strip()
+            try:
+                _read_cookie_file(cookie_file)
+            except FileNotFoundError:
+                errors["base"] = "cookie_file_not_found"
+            except ValueError:
+                errors["base"] = "cookie_file_invalid"
+            else:
+                self.data[CONF_COOKIE_FILE] = cookie_file
+                self.data[CONF_REFRESH_URL] = refresh_url
                 # noinspection PyTypeChecker
                 return await self.async_step_group()
 
-            errors["base"] = "dtek_krem_cookie_error"
-
         data_schema = vol.Schema(
             {
-                vol.Required(
-                    CONF_COOKIES,
-                    default=get_config_value(None, CONF_COOKIES, ""),
-                ): str,
+                vol.Required(CONF_COOKIE_FILE, default=default_file): str,
+                vol.Optional(CONF_REFRESH_URL, default=_DEFAULT_REFRESH_URL): str,
             }
         )
-
         # noinspection PyTypeChecker
         return self.async_show_form(
-            step_id="dtek_krem_cookies",
+            step_id=step_id,
             data_schema=data_schema,
             errors=errors,
-            description_placeholders={"dtek_krem_url": "https://www.dtek-krem.com.ua/ua/shutdowns"},
-        )
-
-    async def async_step_dtek_oem_cookies(
-        self, user_input: dict | None = None
-    ) -> ConfigFlowResult:
-        """Handle cookie input step for DTEK OEM."""
-        errors = {}
-
-        if user_input is not None:
-            cookie_str = user_input[CONF_COOKIES].strip()
-            cookies = parse_cookie_string(cookie_str)
-
-            temp_api = DtekOemAPI(cookies=cookies, group=None)
-            await temp_api.fetch_data()
-
-            if temp_api.get_dtek_region_groups():
-                self.data[CONF_COOKIES] = cookie_str
-                # noinspection PyTypeChecker
-                return await self.async_step_group()
-
-            errors["base"] = "dtek_oem_cookie_error"
-
-        data_schema = vol.Schema(
-            {
-                vol.Required(
-                    CONF_COOKIES,
-                    default=get_config_value(None, CONF_COOKIES, ""),
-                ): str,
-            }
-        )
-
-        # noinspection PyTypeChecker
-        return self.async_show_form(
-            step_id="dtek_oem_cookies",
-            data_schema=data_schema,
-            errors=errors,
-            description_placeholders={"dtek_oem_url": DTEK_OEM_SHUTDOWNS_URL},
         )
 
     async def async_step_esvitlo_auth(
@@ -396,7 +436,6 @@ class IntegrationConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             LOGGER.debug("async_step_esvitlo_auth: User input received")
 
-            # Validate credentials by attempting login
             provider = ESvitloProvider(
                 user_name=user_input["username"],
                 password=user_input["password"],
@@ -405,17 +444,14 @@ class IntegrationConfigFlow(ConfigFlow, domain=DOMAIN):
             client = ESvitloClient(self.hass, provider)
 
             if await client.login():
-                # Authentication successful, store credentials and proceed
                 self.data["username"] = user_input["username"]
                 self.data["password"] = user_input["password"]
 
-                # Proceed to account/group selection
                 # noinspection PyTypeChecker
                 return await self.async_step_esvitlo_account()
 
             errors["base"] = "invalid_auth"
 
-        # Show authentication form
         data_schema = vol.Schema(
             {
                 vol.Required("username"): str,
@@ -440,9 +476,6 @@ class IntegrationConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             self.data[CONF_ACCOUNT_ID] = user_input[CONF_ACCOUNT_ID]
 
-            # To store the address string, we need to find it again
-            # from the account list
-            # Re-instantiate client to fetch accounts
             provider = ESvitloProvider(
                 user_name=self.data["username"],
                 password=self.data["password"],
@@ -450,7 +483,6 @@ class IntegrationConfigFlow(ConfigFlow, domain=DOMAIN):
             client = ESvitloClient(self.hass, provider)
             accounts = await client.get_accounts() or []
 
-            # Find selected account
             selected_acc = next(
                 (
                     a
@@ -466,7 +498,6 @@ class IntegrationConfigFlow(ConfigFlow, domain=DOMAIN):
             # noinspection PyTypeChecker
             return self.async_create_entry(title=NAME, data=self.data)
 
-        # We already have credentials in self.data from previous step
         provider = ESvitloProvider(
             user_name=self.data["username"],
             password=self.data["password"],
@@ -475,15 +506,12 @@ class IntegrationConfigFlow(ConfigFlow, domain=DOMAIN):
 
         accounts = await client.get_accounts()
         if not accounts:
-            # If no accounts found or error, abort or show error
             # noinspection PyTypeChecker
             return self.async_abort(reason="no_accounts_found")
 
-        # Create options mapping: { account_id: "Address (LS)" }
         options = {}
         for acc in accounts:
             label = f"{acc.get('address')} ({acc.get('ls')})"
-            # account_id is 'a' field
             val = acc.get("a")
             options[val] = label
 

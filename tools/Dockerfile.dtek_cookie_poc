@@ -1,0 +1,76 @@
+# Dockerfile for dtek_cookie_poc.py
+#
+# Supported platforms: linux/amd64, linux/arm64 (Raspberry Pi 4/5)
+#
+# Build (single-platform):
+#   docker build -t dtek-cookie-poc -f tools/Dockerfile.dtek_cookie_poc .
+#
+# Build (multi-platform, requires docker buildx):
+#   docker buildx build \
+#     --platform linux/amd64,linux/arm64 \
+#     -t dtek-cookie-poc \
+#     -f tools/Dockerfile.dtek_cookie_poc \
+#     --load .
+#
+# Run — DTEK KREM:
+#   docker run --rm \
+#     -v $(pwd)/out:/out \
+#     -v dtek-profile:/data/profile \
+#     dtek-cookie-poc \
+#     --url https://www.dtek-krem.com.ua/ua/shutdowns \
+#     --csrf-cookie _csrf-dtek-krem \
+#     --stealth \
+#     --out /out/dtek_krem_cookies.json
+#
+# Run — DTEK OEM:
+#   docker run --rm \
+#     -v $(pwd)/out:/out \
+#     -v dtek-profile:/data/profile \
+#     dtek-cookie-poc \
+#     --url https://www.dtek-oem.com.ua/ua/shutdowns \
+#     --csrf-cookie _csrf-dtek-oem \
+#     --stealth \
+#     --out /out/dtek_oem_cookies.json
+#
+# Notes:
+#   - /data/profile is a named Docker volume — keep it persistent across runs so
+#     Incapsula's visid_incap_* trust cookie survives container restarts.
+#   - On first run Incapsula may take 30-90 s to pass; use --timeout 120.
+#   - On aarch64 Playwright downloads its own ARM64 Chromium binary (~200 MB).
+
+FROM python:3.12-slim
+
+# ── System packages ──────────────────────────────────────────────────────────
+# Install Xvfb and fonts first; Playwright will install Chromium system deps
+# itself via `playwright install-deps`.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        xvfb \
+        x11-utils \
+        fonts-liberation \
+        fonts-noto \
+    && rm -rf /var/lib/apt/lists/*
+
+# ── Python deps ───────────────────────────────────────────────────────────────
+RUN pip install --no-cache-dir playwright playwright-stealth
+
+# ── Chromium browser ──────────────────────────────────────────────────────────
+# install-deps handles OS/arch differences (Debian Bookworm, arm64, amd64…).
+# install downloads the matching Chromium binary for the current platform.
+RUN playwright install-deps chromium
+RUN playwright install chromium
+
+# ── App ───────────────────────────────────────────────────────────────────────
+WORKDIR /app
+COPY tools/dtek_cookie_poc.py /app/
+
+# /data/profile — persistent browser profile (mount as a named volume)
+# /out          — output directory for JSON files
+VOLUME ["/data/profile", "/out"]
+
+# Default entrypoint: start Xvfb on :99 and run the script.
+# All CLI arguments are passed through, e.g.:
+#   docker run ... dtek-cookie-poc --url ... --csrf-cookie ... --out /out/cookies.json
+ENTRYPOINT ["/bin/sh", "-c", \
+  "Xvfb :99 -screen 0 1280x900x24 -nolisten tcp -ac & \
+   sleep 2 && \
+   DISPLAY=:99 python /app/dtek_cookie_poc.py \"$@\"", "--"]

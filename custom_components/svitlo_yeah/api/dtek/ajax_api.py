@@ -30,6 +30,14 @@ _BROWSER_HEADERS = {
 }
 
 
+class CookieRefreshNeeded(Exception):
+    """Raised when the site returns an Incapsula challenge instead of data.
+
+    The coordinator catches this and either triggers an add-on refresh (file
+    source) or logs an error asking the user to update cookies manually.
+    """
+
+
 def parse_cookie_string(cookie_str: str) -> dict[str, str]:
     """Parse a Cookie header string into a dict, filtering Set-Cookie attributes."""
     cookies = {}
@@ -81,11 +89,47 @@ class DtekAjaxAPIBase(DtekAPIBase):
     _origin: str = ""
     _log_prefix: str = "DTEK"
 
-    def __init__(self, cookies: dict[str, str], group: str | None = None) -> None:
-        """Initialize with browser cookies."""
+    def __init__(
+        self,
+        cookies: dict[str, str],
+        group: str | None = None,
+        user_agent: str | None = None,
+    ) -> None:
+        """Initialize with browser cookies and optional User-Agent override.
+
+        Args:
+            cookies:    Browser cookies dict (must include the CSRF cookie).
+            group:      Outage group identifier (e.g. "1.1").
+            user_agent: Override the default User-Agent header.  Incapsula ties
+                        a session to the UA that passed the JS-challenge, so the
+                        value from the add-on JSON file should be passed here.
+        """
         super().__init__(group)
         self._cookies = cookies
+        self._user_agent = user_agent
         self._last_update: str = _INITIAL_UPDATE
+
+    def update_credentials(
+        self,
+        cookies: dict[str, str],
+        user_agent: str | None = None,
+    ) -> None:
+        """Replace stored cookies and optional User-Agent without resetting fetch state.
+
+        Called by the coordinator after loading a fresh cookie file so that the
+        ``_last_update`` timestamp (used for the checkDisconUpdate delta) is
+        preserved across credential rotations.
+        """
+        self._cookies = cookies
+        if user_agent is not None:
+            self._user_agent = user_agent
+
+    def _get_request_headers(self) -> dict[str, str]:
+        """Build request headers, substituting user_agent when provided."""
+        headers = dict(_BROWSER_HEADERS)
+        if self._user_agent:
+            headers["User-Agent"] = self._user_agent
+        return headers
 
     def _get_csrf_token(self) -> str | None:
         """Build a masked CSRF token from the stored _csrf cookie."""
@@ -111,18 +155,25 @@ class DtekAjaxAPIBase(DtekAPIBase):
             self.data = {"data": {}}
 
     async def fetch_data(self) -> None:
-        """Fetch outage data from the DTEK live API."""
+        """Fetch outage data from the DTEK live API.
+
+        Raises:
+            CookieRefreshNeeded: When the CSRF cookie is absent or when the
+                site returns an Incapsula challenge (HTTP 403 or HTML body).
+                The coordinator is expected to refresh cookies and retry once.
+        """
         csrf_token = self._get_csrf_token()
         if not csrf_token:
-            LOGGER.error("%s: Cannot proceed without CSRF token", self._log_prefix)
-            return
+            raise CookieRefreshNeeded(
+                f"{self._log_prefix}: {self._csrf_cookie_name} cookie missing or unparseable"
+            )
 
         try:
             async with aiohttp.ClientSession(cookies=self._cookies) as session:
                 async with session.post(
                     self._ajax_url,
                     headers={
-                        **_BROWSER_HEADERS,
+                        **self._get_request_headers(),
                         "Accept": "application/json, text/javascript, */*; q=0.01",
                         "Referer": self._shutdowns_url,
                         "X-CSRF-Token": csrf_token,
@@ -136,9 +187,21 @@ class DtekAjaxAPIBase(DtekAPIBase):
                     },
                     timeout=aiohttp.ClientTimeout(total=30),
                 ) as response:
+                    if response.status == 403:  # noqa: PLR2004
+                        raise CookieRefreshNeeded(
+                            f"{self._log_prefix}: HTTP 403 — cookies blocked by Incapsula"
+                        )
+                    content_type = response.headers.get("Content-Type", "")
+                    if "text/html" in content_type:
+                        raise CookieRefreshNeeded(
+                            f"{self._log_prefix}: HTML response from AJAX endpoint"
+                            " — Incapsula challenge stub"
+                        )
                     response.raise_for_status()
                     data = await response.json(content_type=None)
 
+        except CookieRefreshNeeded:
+            raise
         except (aiohttp.ClientError, ValueError):
             LOGGER.exception("%s: Error fetching outage data", self._log_prefix)
             self._default_to_empty_data()
