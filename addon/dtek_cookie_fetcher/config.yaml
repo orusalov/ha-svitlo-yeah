@@ -17,9 +17,9 @@ hassio_api: false
 ingress: false
 
 ports:
-  8099/tcp: null
+  8099/tcp: 8099
 ports_description:
-  8099/tcp: "Internal HTTP API: POST /refresh, GET /health"
+  8099/tcp: "HTTP API: POST /refresh, GET /health"
 
 # /data  — persistent browser profile + options.json (written by supervisor)
 # /share — shared volume; cookies JSON is written here
