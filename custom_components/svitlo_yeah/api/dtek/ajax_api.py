@@ -18,7 +18,7 @@ LOGGER = logging.getLogger(__name__)
 _INITIAL_UPDATE = "01.01.2020 00:00"
 _CSRF_TOKEN_RE = re.compile(r's:\d+:"([^"]+)";\}$')
 _COOKIE_ATTR_NAMES = frozenset(
-    {"domain", "path", "expires", "max-age", "samesite", "httponly", "secure"}
+    {"domain", "path", "expires", "max-age", "samesite", "httponly", "secure", "version", "comment"}
 )
 
 _BROWSER_HEADERS = {
@@ -168,8 +168,15 @@ class DtekAjaxAPIBase(DtekAPIBase):
                 f"{self._log_prefix}: {self._csrf_cookie_name} cookie missing or unparseable"
             )
 
+        # Python's http.cookies rejects cookie names that match HTTP attribute names
+        # (domain, path, expires, …).  Filter them out before handing to aiohttp.
+        safe_cookies = {
+            k: v for k, v in self._cookies.items()
+            if k.lower() not in _COOKIE_ATTR_NAMES
+        }
+
         try:
-            async with aiohttp.ClientSession(cookies=self._cookies) as session:
+            async with aiohttp.ClientSession(cookies=safe_cookies) as session:
                 async with session.post(
                     self._ajax_url,
                     headers={
