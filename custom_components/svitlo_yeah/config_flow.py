@@ -66,7 +66,7 @@ LOGGER = logging.getLogger(__name__)
 
 _DTEK_KREM_DEFAULT_FILE = "/share/svitlo_yeah/dtek_krem_cookies.json"
 _DTEK_OEM_DEFAULT_FILE = "/share/svitlo_yeah/dtek_oem_cookies.json"
-_DEFAULT_REFRESH_URL = "http://homeassistant.local:8099/refresh"
+_DEFAULT_REFRESH_URL = "http://homeassistant.local:8765/refresh"
 
 
 def get_config_value(

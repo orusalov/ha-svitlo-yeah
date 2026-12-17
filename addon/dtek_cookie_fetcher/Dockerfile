@@ -9,7 +9,7 @@
 # Manual build / test outside HA:
 #   docker build -t dtek-cookie-fetcher .
 #   docker run --rm \
-#     -p 8099:8099 \
+#     -p 8765:8765 \
 #     -v dtek-data:/data \
 #     -v $(pwd)/share:/share \
 #     dtek-cookie-fetcher

@@ -34,7 +34,7 @@
         },
         "data_description": {
           "cookie_file": "Повний шлях до JSON-файлу, що записує аддон, наприклад /share/svitlo_yeah/dtek_krem_cookies.json",
-          "refresh_url": "POST URL HTTP API аддону, наприклад http://dtek_cookie_fetcher:8099/refresh. Залиште порожнім, щоб не запускати автоматичне оновлення браузера."
+          "refresh_url": "POST URL HTTP API аддону, наприклад http://dtek_cookie_fetcher:8765/refresh. Залиште порожнім, щоб не запускати автоматичне оновлення браузера."
         }
       },
       "dtek_oem_config": {
@@ -46,7 +46,7 @@
         },
         "data_description": {
           "cookie_file": "Повний шлях до JSON-файлу, що записує аддон, наприклад /share/svitlo_yeah/dtek_oem_cookies.json",
-          "refresh_url": "POST URL HTTP API аддону, наприклад http://dtek_cookie_fetcher:8099/refresh. Залиште порожнім, щоб не запускати автоматичне оновлення браузера."
+          "refresh_url": "POST URL HTTP API аддону, наприклад http://dtek_cookie_fetcher:8765/refresh. Залиште порожнім, щоб не запускати автоматичне оновлення браузера."
         }
       },
       "esvitlo_auth": {
@@ -181,7 +181,7 @@
         },
         "data_description": {
           "cookie_file": "Повний шлях до JSON-файлу, що записує аддон DTEK Cookie Fetcher.",
-          "refresh_url": "POST URL HTTP API аддону, наприклад http://dtek_cookie_fetcher:8099/refresh. Залиште порожнім, щоб вимкнути автоматичне оновлення."
+          "refresh_url": "POST URL HTTP API аддону, наприклад http://dtek_cookie_fetcher:8765/refresh. Залиште порожнім, щоб вимкнути автоматичне оновлення."
         }
       }
     },

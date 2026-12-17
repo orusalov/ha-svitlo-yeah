@@ -6,7 +6,7 @@ then writes the resulting browser cookies to a shared JSON file.
 The browser is started only during an active refresh and shut down immediately
 afterwards, keeping the memory footprint near zero between runs.
 
-HTTP API (port 8099, localhost):
+HTTP API (port 8765, localhost):
   POST /refresh  — trigger an immediate fetch; blocks until done; returns JSON
   GET  /health   — current state: last fetch time, next scheduled fetch, errors
 """
@@ -27,7 +27,7 @@ from aiohttp import web
 
 OPTIONS_FILE = Path("/data/options.json")
 PROFILE_DIR = Path("/data/browser-profile")
-PORT = 8099
+PORT = 8765
 DISPLAY = os.environ.get("DISPLAY", ":99")
 
 # System Chromium paths — tried in order, first found wins.
