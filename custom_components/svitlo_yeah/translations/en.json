@@ -34,7 +34,7 @@
         },
         "data_description": {
           "cookie_file": "Full path to the JSON file written by the add-on, e.g. /share/svitlo_yeah/dtek_krem_cookies.json",
-          "refresh_url": "POST URL of the add-on HTTP API, e.g. http://dtek_cookie_fetcher:8099/refresh. Leave empty to only read the file without triggering an automatic browser refresh."
+          "refresh_url": "POST URL of the add-on HTTP API, e.g. http://dtek_cookie_fetcher:8765/refresh. Leave empty to only read the file without triggering an automatic browser refresh."
         }
       },
       "dtek_oem_config": {
@@ -46,7 +46,7 @@
         },
         "data_description": {
           "cookie_file": "Full path to the JSON file written by the add-on, e.g. /share/svitlo_yeah/dtek_oem_cookies.json",
-          "refresh_url": "POST URL of the add-on HTTP API, e.g. http://dtek_cookie_fetcher:8099/refresh. Leave empty to only read the file without triggering an automatic browser refresh."
+          "refresh_url": "POST URL of the add-on HTTP API, e.g. http://dtek_cookie_fetcher:8765/refresh. Leave empty to only read the file without triggering an automatic browser refresh."
         }
       },
       "esvitlo_auth": {
@@ -181,7 +181,7 @@
         },
         "data_description": {
           "cookie_file": "Full path to the JSON file written by the DTEK Cookie Fetcher add-on.",
-          "refresh_url": "POST URL of the add-on HTTP API, e.g. http://dtek_cookie_fetcher:8099/refresh. Leave empty to disable automatic browser refresh."
+          "refresh_url": "POST URL of the add-on HTTP API, e.g. http://dtek_cookie_fetcher:8765/refresh. Leave empty to disable automatic browser refresh."
         }
       }
     },
